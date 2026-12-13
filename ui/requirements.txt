@@ -1,0 +1,17 @@
+# Insulin Use Classification — Streamlit application dependencies
+# Versions reflect the environment in which the app and tests were executed.
+# The saved joblib models were originally trained with scikit-learn 1.6.1;
+# services/model_loader.py installs a load-time compatibility shim so the
+# unmodified artifacts also load on newer scikit-learn releases.
+
+streamlit==1.50.0
+plotly==6.3.0
+pandas==2.3.1
+numpy==2.2.6
+scikit-learn==1.7.1
+imbalanced-learn==0.14.1
+xgboost==3.2.0
+joblib>=1.4
+shap==0.52.0
+matplotlib==3.10.5
+Pillow>=10.0
