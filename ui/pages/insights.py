@@ -1,0 +1,130 @@
+"""AI & data insights page."""
+
+from __future__ import annotations
+
+import streamlit as st
+
+from components.cards import insight_grid, metric_tiles
+from components.charts import PLOTLY_CONFIG, contribution_bar
+from components.layout import (
+    disclaimer,
+    empty_state,
+    page_intro,
+    section_header,
+)
+from services.analytics_service import get_analytics_bundle
+from services.insights_engine import (
+    dataset_insights,
+    feature_insights,
+    model_insights,
+    prediction_insights,
+)
+from services.model_loader import ModelRegistry
+from utils.config import MODEL_SPECS
+
+
+def render_insights(registry: ModelRegistry, selected_key: str | None) -> None:
+    page_intro(
+        "Interpretation layer",
+        "AI & data insights",
+        "Programmatically generated, evidence-based explanations of the dataset, "
+        "the six verified models, feature signal and — when available — the latest "
+        "patient-level prediction.",
+    )
+    bundle = get_analytics_bundle()
+    profile = bundle.get("dataset", {})
+    active = registry.get(selected_key) if selected_key else None
+
+    if active:
+        metric_tiles(active)
+        st.caption(
+            f"Insight context: the sidebar-selected inference model is "
+            f"**{active.display}** (PR-AUC rank #{active.rank_pr_auc}). "
+            "The best overall model is Tuned XGBoost; the active model is whatever "
+            "the user selected."
+        )
+    else:
+        st.warning("No active model is loaded.", icon="⚠️")
+
+    tabs = st.tabs(["Dataset", "Models", "Features", "Latest prediction"])
+
+    with tabs[0]:
+        section_header(
+            "Dataset intelligence",
+            "What the table itself tells us",
+            "Class balance, data quality, dominant categories, redundancy and the "
+            "treatment-context association that shapes several models.",
+        )
+        insight_grid(dataset_insights(profile, bundle), per_row=2)
+
+    with tabs[1]:
+        section_header(
+            "Model intelligence",
+            "How the six verified models compare",
+            "Ranking by PR-AUC, the accuracy trap, train-test gaps, confusion-matrix "
+            "behaviour and transparency about active vs best model.",
+        )
+        insight_grid(model_insights(bundle), per_row=2)
+
+    with tabs[2]:
+        section_header(
+            "Feature intelligence",
+            "Signal, redundancy and method disagreement",
+            "Correlation, mutual information, tree gain, permutation importance and "
+            "global SHAP are compared as different lenses on the same data.",
+        )
+        insight_grid(feature_insights(bundle), per_row=2)
+
+    with tabs[3]:
+        section_header(
+            "Prediction intelligence",
+            "The latest model output in context",
+            "This tab is populated by a real inference call on the Patient Assessment "
+            "page. It never simulates a prediction.",
+        )
+        result = st.session_state.get("prediction_result")
+        contributions = st.session_state.get("prediction_contributions")
+        reason = st.session_state.get("prediction_explanation_reason")
+        extras = st.session_state.get("prediction_extras", {})
+        if result is None:
+            empty_state(
+                "✦",
+                "No prediction yet",
+                "Run the patient assessment form to populate this section with the "
+                "selected model's class decision, score and SHAP contributions.",
+            )
+        else:
+            insight_grid(
+                prediction_insights(result, contributions, reason, extras), per_row=2
+            )
+            if contributions:
+                st.plotly_chart(
+                    contribution_bar(contributions),
+                    use_container_width=True,
+                    config=PLOTLY_CONFIG,
+                )
+                if extras.get("output_space") == "log-odds":
+                    st.caption(
+                        "SHAP values are in log-odds space; base value plus the "
+                        "contributions reconstructs the log-odds of P(Yes)."
+                    )
+                elif extras.get("output_space") == "probability":
+                    st.caption(
+                        "SHAP values are in probability space; base value plus the "
+                        "contributions reconstructs P(Yes)."
+                    )
+            if result.model_key != selected_key and selected_key:
+                st.info(
+                    f"This result was produced by **{result.model_display}**; the "
+                    f"sidebar now points to **{MODEL_SPECS[selected_key]['display']}**. "
+                    "Run a new assessment to generate an explanation with the active "
+                    "model.",
+                    icon="ℹ️",
+                )
+
+    st.caption(
+        "Insights are deterministic functions of the project's data and verified "
+        "evaluation results. They are not generated by a language model and do not "
+        "claim clinical causation."
+    )
+    disclaimer()
